@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="ar" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SUUQ.FUN — First Bid Takes</title>
+<meta name="description" content="A pixel dawn-market Dutch auction marketplace on Solana. Highest bid wins. First bid takes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0f1a;--bg2:#0e1520;--bg3:#111d2e;
+  --accent:#f5a623;--accent2:#e8c36a;--cyan:#4ecdc4;
+  --red:#ff5252;--green:#69ff84;--purple:#b06dff;
+  --text:#c8d8e8;--dim:#5a7a9a;--border:#1e3a5a;
+}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:'Share Tech Mono',monospace;overflow-x:hidden}
+
+/* SCANLINES */
+body::after{content:'';position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9999;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.025) 2px,rgba(0,0,0,0.025) 4px)}
+
+/* NAV */
+nav{display:flex;justify-content:space-between;align-items:center;padding:1rem 2.5rem;border-bottom:1px solid var(--border);background:rgba(10,15,26,0.95);position:sticky;top:0;z-index:100;backdrop-filter:blur(10px)}
+.logo{font-family:'Press Start 2P',monospace;font-size:0.9rem;color:var(--accent);text-shadow:0 0 12px rgba(245,166,35,0.4);letter-spacing:0.05em;text-decoration:none}
+.logo span{color:var(--cyan)}
+.nav-links{display:flex;gap:1.5rem;list-style:none}
+.nav-links a{font-size:0.58rem;color:var(--dim);text-decoration:none;letter-spacing:0.1em;transition:color 0.2s}
+.nav-links a:hover{color:var(--accent)}
+.nav-btn{background:transparent;border:1px solid var(--accent);color:var(--accent);padding:0.5rem 1rem;font-family:'Share Tech Mono',monospace;font-size:0.62rem;cursor:pointer;letter-spacing:0.1em;transition:all 0.2s}
+.nav-btn:hover{background:var(--accent);color:var(--bg)}
+.nav-social{display:flex;gap:0.75rem}
+.nav-social a{font-size:0.58rem;color:var(--dim);text-decoration:none;transition:color 0.2s}
+.nav-social a:hover{color:var(--cyan)}
+
+/* PIXEL SCENE */
+#scene{width:100%;height:240px;background:linear-gradient(180deg,#050a12 0%,#0a1525 35%,#0d2010 65%,#152b10 100%);position:relative;overflow:hidden;border-bottom:2px solid var(--border)}
+#stars-canvas{position:absolute;top:0;left:0;width:100%;height:55%}
+.sun{position:absolute;top:22px;right:100px;width:32px;height:32px;background:#f5a623;box-shadow:0 0 30px rgba(245,166,35,0.5),0 0 60px rgba(245,166,35,0.2)}
+.horizon-glow{position:absolute;bottom:80px;left:0;width:100%;height:40px;background:linear-gradient(180deg,transparent,rgba(245,166,35,0.06))}
+.ground{position:absolute;bottom:0;left:0;width:100%;height:40px;background:#152b10;border-top:2px solid #2a4a2a}
+.ground-stripe{position:absolute;bottom:0;left:0;width:100%;height:10px;background:repeating-linear-gradient(90deg,#1a3a1a 0px,#1a3a1a 20px,#152b10 20px,#152b10 40px)}
+#buildings-container{position:absolute;bottom:40px;left:0;width:100%;display:flex;align-items:flex-end;gap:2px}
+.bld{display:inline-block;background:var(--bg3);border-top:2px solid var(--border);position:relative;flex-shrink:0}
+.win{position:absolute;background:var(--accent);animation:winblink 3s step-end infinite}
+.win.cyan{background:var(--cyan)}
+.win.off{background:#1a2a3a;animation:none}
+@keyframes winblink{0%,89%,100%{opacity:0.8}90%,99%{opacity:0.05}}
+.walker{position:absolute;bottom:40px;animation:walkacross 9s linear infinite}
+@keyframes walkacross{from{left:-50px}to{left:calc(100% + 50px)}}
+.fig{width:16px;height:28px;position:relative;image-rendering:pixelated}
+.fh{width:8px;height:8px;background:var(--accent2);position:absolute;top:0;left:4px}
+.fb{width:8px;height:10px;background:#3a6aaa;position:absolute;top:8px;left:4px}
+.fl1{width:4px;height:8px;background:#2a5a99;position:absolute;top:18px;left:4px;animation:leganim 0.4s infinite alternate;transform-origin:top}
+.fl2{width:4px;height:8px;background:#2a5a99;position:absolute;top:18px;left:8px;animation:leganim 0.4s infinite alternate-reverse;transform-origin:top}
+@keyframes leganim{from{transform:skewX(-15deg)}to{transform:skewX(15deg)}}
+
+/* TICKER */
+.ticker{background:var(--bg2);border-bottom:1px solid var(--border);padding:0.45rem 0;overflow:hidden;white-space:nowrap}
+.ticker-wrap{display:inline-flex;gap:3rem;animation:tickermove 25s linear infinite;font-size:0.6rem;letter-spacing:0.08em}
+@keyframes tickermove{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.ti{color:var(--dim);display:flex;gap:0.4rem}
+.ti .up{color:var(--green)}
+.ti .dn{color:var(--red)}
+.ti .sep{color:var(--border)}
+
+/* HERO */
+#hero{padding:4rem 2.5rem 3rem;text-align:center;border-bottom:1px solid var(--border);position:relative}
+.hero-badge{display:inline-flex;align-items:center;gap:0.5rem;font-size:0.55rem;letter-spacing:0.18em;color:var(--cyan);margin-bottom:1.75rem}
+.blink-dot{width:7px;height:7px;background:var(--green);display:inline-block;animation:bdot 1s step-end infinite}
+@keyframes bdot{0%,100%{opacity:1}50%{opacity:0}}
+h1{font-family:'Press Start 2P',monospace;font-size:clamp(0.85rem,2.2vw,1.55rem);line-height:1.7;color:#fff;margin-bottom:1rem;text-shadow:0 0 30px rgba(245,166,35,0.15)}
+h1 .hi{color:var(--accent)}
+h1 .lo{color:var(--cyan)}
+.hero-sub{font-size:0.72rem;color:var(--dim);line-height:1.9;max-width:540px;margin:0 auto 2rem;letter-spacing:0.03em}
+.hero-btns{display:flex;gap:0.75rem;justify-content:center;flex-wrap:wrap;margin-bottom:2rem}
+.btn-fill{background:var(--accent);color:var(--bg);padding:0.75rem 1.5rem;font-family:'Share Tech Mono',monospace;font-size:0.68rem;border:none;cursor:pointer;letter-spacing:0.1em;font-weight:700;transition:all 0.2s;text-decoration:none;display:inline-block}
+.btn-fill:hover{background:var(--accent2);transform:translateY(-2px);box-shadow:0 6px 24px rgba(245,166,35,0.25)}
+.btn-outline{background:transparent;color:var(--cyan);padding:0.75rem 1.5rem;font-family:'Share Tech Mono',monospace;font-size:0.68rem;border:1px solid var(--cyan);cursor:pointer;letter-spacing:0.1em;transition:all 0.2s;text-decoration:none;display:inline-block}
+.btn-outline:hover{background:rgba(78,205,196,0.08);transform:translateY(-2px)}
+.ca-row{display:inline-flex;align-items:center;gap:0.75rem;background:var(--bg2);border:1px solid var(--border);padding:0.6rem 1.2rem;font-size:0.6rem;margin-top:0.5rem}
+.ca-row span{color:var(--dim)}
+.ca-row code{color:var(--accent2);letter-spacing:0.02em}
+.copy-btn{background:transparent;border:1px solid var(--border);color:var(--dim);padding:0.25rem 0.6rem;font-family:'Share Tech Mono',monospace;font-size:0.55rem;cursor:pointer;transition:all 0.2s;letter-spacing:0.06em}
+.copy-btn:hover{border-color:var(--accent);color:var(--accent)}
+
+/* STATS ROW */
+.stats{display:flex;justify-content:center;flex-wrap:wrap;gap:0;border-bottom:1px solid var(--border)}
+.stat{padding:1.25rem 2.5rem;text-align:center;border-right:1px solid var(--border)}
+.stat:last-child{border-right:none}
+.stat-n{font-family:'Press Start 2P',monospace;font-size:1rem;color:#fff;margin-bottom:0.4rem}
+.stat-n span{color:var(--accent)}
+.stat-l{font-size:0.55rem;color:var(--dim);letter-spacing:0.12em;text-transform:uppercase}
+
+/* LIVE BANNER */
+.live-banner{margin:2rem 2.5rem;background:var(--bg2);border:1px solid rgba(105,255,132,0.18);padding:1.5rem;position:relative}
+.live-banner::before{content:'● LIVE';position:absolute;top:-0.65rem;left:1.25rem;background:var(--bg);color:var(--green);font-size:0.52rem;padding:0 0.5rem;letter-spacing:0.12em}
+.lb-title{font-family:'Press Start 2P',monospace;font-size:0.72rem;color:#fff;margin-bottom:0.5rem;line-height:1.6}
+.lb-sub{font-size:0.63rem;color:var(--dim);line-height:1.8}
+.lb-btns{display:flex;gap:0.75rem;margin-top:1rem;flex-wrap:wrap}
+.lbtn{font-size:0.6rem;padding:0.4rem 0.9rem;border:1px solid var(--border);color:var(--dim);background:transparent;cursor:pointer;font-family:'Share Tech Mono',monospace;letter-spacing:0.08em;transition:all 0.2s;text-decoration:none;display:inline-block}
+.lbtn:hover,.lbtn.primary{border-color:var(--accent);color:var(--accent)}
+
+/* SECTION */
+section{padding:3rem 2.5rem;border-bottom:1px solid var(--border)}
+.sec-tag{font-size:0.52rem;letter-spacing:0.2em;color:var(--accent);margin-bottom:0.75rem;text-transform:uppercase}
+.sec-title{font-family:'Press Start 2P',monospace;font-size:0.85rem;color:#fff;line-height:1.8;margin-bottom:2rem}
+
+/* STEPS GRID */
+.steps-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1px;border:1px solid var(--border);overflow:hidden}
+.step-card{background:var(--bg2);padding:1.5rem;border-right:1px solid var(--border);transition:background 0.2s;position:relative}
+.step-card:hover{background:var(--bg3)}
+.step-num{font-family:'Press Start 2P',monospace;font-size:0.6rem;color:var(--accent);opacity:0.5;margin-bottom:0.75rem}
+.step-t{font-size:0.7rem;font-weight:700;color:#fff;margin-bottom:0.4rem;letter-spacing:0.05em}
+.step-d{font-size:0.62rem;color:var(--dim);line-height:1.75}
+.step-a{display:block;font-size:0.58rem;color:var(--cyan);margin-top:0.75rem;text-decoration:none;letter-spacing:0.08em;transition:color 0.2s}
+.step-a:hover{color:var(--accent)}
+
+/* HOW IT WORKS */
+.how-list{border:1px solid var(--border);overflow:hidden}
+.how-item{background:var(--bg2);padding:1.25rem 1.5rem;display:flex;gap:1.25rem;align-items:flex-start;border-bottom:1px solid var(--border)}
+.how-item:last-child{border-bottom:none}
+.how-item:hover{background:var(--bg3)}
+.hn{font-family:'Press Start 2P',monospace;font-size:0.65rem;color:var(--accent);opacity:0.45;min-width:2rem;padding-top:2px}
+.ht{font-size:0.7rem;font-weight:700;color:#fff;margin-bottom:0.3rem;letter-spacing:0.05em}
+.hd{font-size:0.62rem;color:var(--dim);line-height:1.75}
+
+/* STALLS */
+.stalls-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1px;border:1px solid var(--border);overflow:hidden;margin-bottom:1px}
+.stall{background:var(--bg2);padding:1.5rem;position:relative;transition:background 0.2s;border-right:1px solid var(--border)}
+.stall:hover{background:var(--bg3)}
+.stall.featured{border-top:2px solid var(--accent)}
+.stall.gold{border-top:2px solid var(--purple)}
+.stall-badge{font-size:0.5rem;padding:0.2rem 0.5rem;border:1px solid var(--accent);color:var(--accent);letter-spacing:0.08em;display:inline-block;margin-bottom:0.75rem}
+.stall-badge.purple{border-color:var(--purple);color:var(--purple)}
+.stall-name{font-family:'Press Start 2P',monospace;font-size:0.6rem;color:var(--accent2);margin-bottom:0.75rem}
+.stall-price{font-family:'Press Start 2P',monospace;font-size:1.1rem;color:#fff;margin-bottom:0.2rem}
+.stall-decay{font-size:0.58rem;color:var(--red);letter-spacing:0.08em;margin-bottom:0.6rem;display:flex;align-items:center;gap:0.4rem;animation:flashred 1s step-end infinite}
+@keyframes flashred{0%,100%{opacity:1}50%{opacity:0.5}}
+.stall-bar-bg{width:100%;height:3px;background:rgba(255,255,255,0.05);margin-bottom:0.6rem}
+.stall-bar-fill{height:100%;background:var(--accent);transition:width 0.8s linear}
+.stall-meta{font-size:0.58rem;color:var(--dim);display:flex;justify-content:space-between;margin-bottom:0.75rem}
+.bell-btn{width:100%;background:transparent;border:1px solid var(--accent);color:var(--accent);padding:0.5rem;font-family:'Share Tech Mono',monospace;font-size:0.62rem;cursor:pointer;letter-spacing:0.08em;transition:all 0.2s}
+.bell-btn:hover{background:var(--accent);color:var(--bg)}
+.empty-hall{background:var(--bg2);border:1px solid var(--border);padding:2rem;text-align:center;font-size:0.62rem;color:var(--dim);line-height:2;margin-top:1px}
+
+/* TOKENOMICS */
+.token-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1px;border:1px solid var(--border);overflow:hidden}
+.token-card{background:var(--bg2);padding:1.5rem;border-right:1px solid var(--border);transition:background 0.2s}
+.token-card:hover{background:var(--bg3)}
+.token-val{font-family:'Press Start 2P',monospace;font-size:0.8rem;color:var(--accent);margin-bottom:0.5rem}
+.token-label{font-size:0.65rem;font-weight:700;color:#fff;margin-bottom:0.3rem;letter-spacing:0.05em}
+.token-desc{font-size:0.6rem;color:var(--dim);line-height:1.75}
+
+/* ROADMAP */
+.rm-list{border:1px solid var(--border);overflow:hidden}
+.rm-item{background:var(--bg2);padding:1rem 1.5rem;display:flex;align-items:center;gap:1.25rem;border-bottom:1px solid var(--border);transition:background 0.2s}
+.rm-item:last-child{border-bottom:none}
+.rm-item:hover{background:var(--bg3)}
+.rm-step{font-family:'Press Start 2P',monospace;font-size:0.5rem;color:var(--dim);min-width:4.5rem}
+.rm-title{font-size:0.7rem;font-weight:700;color:#fff;flex:1;letter-spacing:0.05em}
+.rm-desc{font-size:0.58rem;color:var(--dim);flex:2}
+.status{font-size:0.5rem;padding:0.2rem 0.5rem;border:1px solid;letter-spacing:0.08em;white-space:nowrap}
+.s-live{color:var(--green);border-color:var(--green)}
+.s-next{color:var(--accent);border-color:var(--accent)}
+.s-soon{color:var(--dim);border-color:var(--border)}
+
+/* FOOTER */
+footer{padding:2.5rem;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:2rem}
+.foot-col{}
+.foot-logo{font-family:'Press Start 2P',monospace;font-size:0.8rem;color:var(--accent);margin-bottom:0.75rem;display:block}
+.foot-tagline{font-size:0.6rem;color:var(--dim);line-height:1.8;max-width:220px}
+.foot-heading{font-size:0.55rem;letter-spacing:0.15em;color:var(--dim);text-transform:uppercase;margin-bottom:0.75rem}
+.foot-links{display:flex;flex-direction:column;gap:0.5rem}
+.foot-links a{font-size:0.6rem;color:var(--dim);text-decoration:none;letter-spacing:0.06em;transition:color 0.2s}
+.foot-links a:hover{color:var(--accent)}
+.foot-bottom{width:100%;padding-top:1.5rem;border-top:1px solid var(--border);display:flex;justify-content:space-between;flex-wrap:wrap;gap:0.5rem}
+.foot-copy{font-size:0.55rem;color:var(--dim);letter-spacing:0.06em}
+
+/* RESPONSIVE */
+@media(max-width:768px){
+  nav{padding:0.75rem 1.25rem}
+  .nav-links{display:none}
+  .nav-social{display:none}
+  section{padding:2rem 1.25rem}
+  .live-banner{margin:1.5rem 1.25rem}
+  .stats .stat{padding:1rem 1.25rem}
+  footer{padding:1.5rem 1.25rem}
+  h1{font-size:0.85rem}
+  .stalls-grid{grid-template-columns:1fr}
+  .steps-grid{grid-template-columns:1fr 1fr}
+  .token-grid{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <a href="#" class="logo">SUUQ<span>.FUN</span></a>
+  <ul class="nav-links">
+    <li><a href="#live">MARKET</a></li>
+    <li><a href="#how">HOW IT WORKS</a></li>
+    <li><a href="#token">STAKE</a></li>
+    <li><a href="#roadmap">ROADMAP</a></li>
+  </ul>
+  <div class="nav-social">
+    <a href="#">[X]</a>
+    <a href="#">[TG]</a>
+    <a href="#">[GH]</a>
+  </div>
+  <button class="nav-btn">CONNECT WALLET</button>
+</nav>
+
+<!-- PIXEL SCENE -->
+<div id="scene">
+  <canvas id="stars-canvas"></canvas>
+  <div class="sun"></div>
+  <div class="horizon-glow"></div>
+  <div id="buildings-container"></div>
+  <div class="ground">
+    <div class="ground-stripe"></div>
+  </div>
+  <div class="walker">
+    <div class="fig">
+      <div class="fh"></div>
+      <div class="fb"></div>
+      <div class="fl1"></div>
+      <div class="fl2"></div>
+    </div>
+  </div>
+</div>
+
+<!-- TICKER -->
+<div class="ticker">
+  <div class="ticker-wrap" id="ticker-wrap">
+    <span class="ti">$SUUQ <span class="up">+18.4%</span></span>
+    <span class="ti sep">·</span>
+    <span class="ti">SOL/SUUQ <span class="up">0.0048</span></span>
+    <span class="ti sep">·</span>
+    <span class="ti">STALLS OPEN <span class="up">7</span></span>
+    <span class="ti sep">·</span>
+    <span class="ti">SETTLED TODAY <span class="up">31</span></span>
+    <span class="ti sep">·</span>
+    <span class="ti">$SUUQ BURNED <span class="dn">3.1M</span></span>
+    <span class="ti sep">·</span>
+    <span class="ti">STAKED <span class="up">44%</span></span>
+    <span class="ti sep">·</span>
+    <span class="ti">WALKERS MINTED <span class="up">892</span></span>
+    <span class="ti sep">·</span>
+    <!-- repeat for seamless loop -->
+    <span class="ti">$SUUQ <span class="up">+18.4%</span></span>
+    <span class="ti sep">·</span>
+    <span class="ti">SOL/SUUQ <span class="up">0.0048</span></span>
+    <span class="ti sep">·</span>
+    <span class="ti">STALLS OPEN <span class="up">7</span></span>
+    <span class="ti sep">·</span>
+    <span class="ti">SETTLED TODAY <span class="up">31</span></span>
+    <span class="ti sep">·</span>
+    <span class="ti">$SUUQ BURNED <span class="dn">3.1M</span></span>
+    <span class="ti sep">·</span>
+    <span class="ti">STAKED <span class="up">44%</span></span>
+    <span class="ti sep">·</span>
+    <span class="ti">WALKERS MINTED <span class="up">892</span></span>
+    <span class="ti sep">·</span>
+  </div>
+</div>
+
+<!-- HERO -->
+<div id="hero">
+  <div class="hero-badge"><span class="blink-dot"></span> SUUQ · PIXEL DAWN MARKET · SOLANA</div>
+  <h1>HIGHEST BID <span class="hi">WINS.</span><br><span class="lo">FIRST BID TAKES.</span></h1>
+  <p class="hero-sub">A Dutch auction marketplace that feels like a 6AM fish market. Prices tick down. You walk the stalls. Ring the bell when the number feels right — and it's yours.</p>
+  <div class="hero-btns">
+    <a href="#how" class="btn-fill">↓ HOW IT WORKS</a>
+    <a href="#live" class="btn-outline">◉ LIVE STALLS</a>
+    <button class="nav-btn" style="font-size:0.68rem;padding:0.75rem 1.5rem">CONNECT WALLET</button>
+  </div>
+  <div class="ca-row">
+    <span>$SUUQ CA</span>
+    <code id="cacode">GptFocWzjDCk8uvQL...4pump</code>
+    <button class="copy-btn" id="copybtn" onclick="copyCA()">COPY</button>
+  </div>
+</div>
+
+<!-- STATS -->
+<div class="stats">
+  <div class="stat"><div class="stat-n">312<span>+</span></div><div class="stat-l">Wallets</div></div>
+  <div class="stat"><div class="stat-n">50 <span>SOL</span></div><div class="stat-l">Distributed</div></div>
+  <div class="stat"><div class="stat-n">3.1<span>M</span></div><div class="stat-l">$SUUQ Burned</div></div>
+  <div class="stat"><div class="stat-n">44<span>%</span></div><div class="stat-l">Supply Locked</div></div>
+</div>
+
+<!-- LIVE BANNER -->
+<div class="live-banner">
+  <div class="lb-title">50 SOL DISTRIBUTING NOW — 312 WALLETS</div>
+  <div class="lb-sub">4 tranches over 48h. No claim, no clicks — bell rings, SOL drops.<br>NEXT ROUND: 100 SOL · JUN 01 00:00 UTC · 10-DAY TWHS WINDOW (5/20~6/01)</div>
+  <div class="lb-btns">
+    <a href="#" class="lbtn primary">VIEW DISTRIBUTION →</a>
+    <a href="#token" class="lbtn">STAKE FOR ROUND 2</a>
+  </div>
+</div>
+
+<!-- STEPS -->
+<section id="start">
+  <div class="sec-tag">NEW HERE? START</div>
+  <div class="sec-title">FOUR MOVES.<br>THEN YOU'RE IN.</div>
+  <div class="steps-grid">
+    <div class="step-card">
+      <div class="step-num">01</div>
+      <div class="step-t">CONNECT</div>
+      <div class="step-d">Plug in your Solana wallet. Phantom, Backpack, Solflare — all welcome.</div>
+      <a class="step-a" href="#">CONNECT WALLET →</a>
+    </div>
+    <div class="step-card">
+      <div class="step-num">02</div>
+      <div class="step-t">MINT</div>
+      <div class="step-d">Claim your walker NFT. Tier-tinted, one-per-wallet, on-chain forever.</div>
+      <a class="step-a" href="#">MINT WALKER →</a>
+    </div>
+    <div class="step-card">
+      <div class="step-num">03</div>
+      <div class="step-t">STAKE</div>
+      <div class="step-d">Lock $SUUQ, earn real SOL. Longer locks weigh heavier in the fee pool.</div>
+      <a class="step-a" href="#">OPEN STAKE →</a>
+    </div>
+    <div class="step-card">
+      <div class="step-num">04</div>
+      <div class="step-t">BID</div>
+      <div class="step-d">Walk the hall. Ring the bell. First bid takes, every stall.</div>
+      <a class="step-a" href="#live">ENTER MARKET →</a>
+    </div>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section id="how">
+  <div class="sec-tag">HOW DUTCH AUCTIONS WORK</div>
+  <div class="sec-title">THE PRICE WALKS DOWN<br>TILL SOMEONE TAKES IT.</div>
+  <div class="how-list">
+    <div class="how-item">
+      <div class="hn">01</div>
+      <div><div class="ht">THE AUCTION OPENS HIGH</div><div class="hd">Every stall posts the first ask at the ceiling price. Nothing moves yet. The auctioneer rings the bell.</div></div>
+    </div>
+    <div class="how-item">
+      <div class="hn">02</div>
+      <div><div class="ht">THE NUMBER TICKS DOWN</div><div class="hd">Linear or exponential decay — every second the ask drops on-chain. No one bids, no one takes.</div></div>
+    </div>
+    <div class="how-item">
+      <div class="hn">03</div>
+      <div><div class="ht">FIRST BID TAKES</div><div class="hd">Walk up, ring the bell. The moment the curve hits your max, the bid fills. No countdown, no auction war.</div></div>
+    </div>
+    <div class="how-item">
+      <div class="hn">04</div>
+      <div><div class="ht">SETTLE ON-CHAIN</div><div class="hd">The escrow releases the asset, the seller gets paid, and the stall closes. The whole market sees it happen.</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- LIVE STALLS -->
+<section id="live">
+  <div class="sec-tag">LIVE AT THE STALLS</div>
+  <div class="sec-title">EVERY PRICE IS FALLING<br>RIGHT NOW.</div>
+  <div class="stalls-grid">
+    <div class="stall featured">
+      <div class="stall-badge">FEATURED</div>
+      <div class="stall-name">$SUUQ LOT #001</div>
+      <div class="stall-price" id="p1">2.84 SOL</div>
+      <div class="stall-decay">▼ TICKING DOWN</div>
+      <div class="stall-bar-bg"><div class="stall-bar-fill" id="b1" style="width:72%"></div></div>
+      <div class="stall-meta"><span>FLOOR: 0.5 SOL</span><span id="t1">41m left</span></div>
+      <button class="bell-btn">🔔 RING THE BELL</button>
+    </div>
+    <div class="stall">
+      <div class="stall-name">$SUUQ LOT #002</div>
+      <div class="stall-price" id="p2">1.21 SOL</div>
+      <div class="stall-decay">▼ TICKING DOWN</div>
+      <div class="stall-bar-bg"><div class="stall-bar-fill" id="b2" style="width:45%"></div></div>
+      <div class="stall-meta"><span>FLOOR: 0.2 SOL</span><span id="t2">18m left</span></div>
+      <button class="bell-btn">🔔 RING THE BELL</button>
+    </div>
+    <div class="stall gold">
+      <div class="stall-badge purple">GENESIS</div>
+      <div class="stall-name">GENESIS PASS #7</div>
+      <div class="stall-price" id="p3">5.50 SOL</div>
+      <div class="stall-decay">▼ TICKING DOWN</div>
+      <div class="stall-bar-bg"><div class="stall-bar-fill" id="b3" style="width:88%"></div></div>
+      <div class="stall-meta"><span>FLOOR: 1.0 SOL</span><span id="t3">2h left</span></div>
+      <button class="bell-btn">🔔 RING THE BELL</button>
+    </div>
+  </div>
+  <div class="empty-hall">
+    WANT YOUR OWN STALL? → SET THE CEILING. PICK THE CURVE. THE BELL RINGS ITSELF.<br>
+    <a href="#" style="color:var(--accent);text-decoration:none;font-size:0.62rem">LAUNCH YOUR AUCTION →</a>
+  </div>
+</section>
+
+<!-- TOKENOMICS -->
+<section id="token">
+  <div class="sec-tag">$SUUQ TOKENOMICS</div>
+  <div class="sec-title">THE BELL METAL.<br>NO PRESALE. NO RESERVE.</div>
+  <div class="token-grid">
+    <div class="token-card">
+      <div class="token-val">100K</div>
+      <div class="token-label">STALL LIST BURN</div>
+      <div class="token-desc">Listing a stall in the dawn market burns 100K $SUUQ. No paywall. The supply tightens every time a new auction opens.</div>
+    </div>
+    <div class="token-card">
+      <div class="token-val">10K</div>
+      <div class="token-label">BELL-RINGER HEAD START</div>
+      <div class="token-desc">Holders sized 10K+ ring the bell five seconds before the public window opens. Skin in the game, first dibs.</div>
+    </div>
+    <div class="token-card">
+      <div class="token-val">50K+</div>
+      <div class="token-label">FEATURED BOOST BURN</div>
+      <div class="token-desc">Burn 50K $SUUQ to push your stall to the front aisle for an hour. Burn more, stay longer. Pure pay-with-fire.</div>
+    </div>
+    <div class="token-card">
+      <div class="token-val">FAIR</div>
+      <div class="token-label">LAUNCH · PUMP.FUN</div>
+      <div class="token-desc">No buyback theater, no team allocation. Three real on-chain functions, each one tied to the auction loop.</div>
+    </div>
+  </div>
+  <div style="margin-top:1.5rem;display:flex;align-items:center;justify-content:center;gap:1rem;flex-wrap:wrap">
+    <div class="ca-row">
+      <span>$SUUQ CA</span>
+      <code>GptFocWzjDCk8uvQL...4pump</code>
+      <button class="copy-btn" onclick="copyCA()">COPY</button>
+    </div>
+  </div>
+</section>
+
+<!-- ROADMAP -->
+<section id="roadmap">
+  <div class="sec-tag">OPENING SEQUENCE</div>
+  <div class="sec-title">ALREADY BUILT.<br>OPENING ONE STALL AT A TIME.</div>
+  <div class="rm-list">
+    <div class="rm-item">
+      <div class="rm-step">STEP 01</div>
+      <div class="rm-title">PIXEL HALL</div>
+      <div class="rm-desc">Side-scrolling 16-bit dawn market, parallax stalls, auctioneer animations.</div>
+      <div class="status s-live">LIVE</div>
+    </div>
+    <div class="rm-item">
+      <div class="rm-step">STEP 02</div>
+      <div class="rm-title">$SUUQ TOKEN</div>
+      <div class="rm-desc">Pump.fun fair launch. No presale, no team bag.</div>
+      <div class="status s-live">LIVE</div>
+    </div>
+    <div class="rm-item">
+      <div class="rm-step">STEP 03</div>
+      <div class="rm-title">TELEGRAM BELL</div>
+      <div class="rm-desc">Inline-keyboard bot. Subscribe and every new stall pings you.</div>
+      <div class="status s-live">BROADCASTING</div>
+    </div>
+    <div class="rm-item">
+      <div class="rm-step">STEP 04</div>
+      <div class="rm-title">LIVE AUCTIONS</div>
+      <div class="rm-desc">Anchor Dutch auction program deployed on devnet. One env flip and the bell rings on real SOL.</div>
+      <div class="status s-next">MAINNET NEXT</div>
+    </div>
+    <div class="rm-item">
+      <div class="rm-step">STEP 05</div>
+      <div class="rm-title">CREATOR LAUNCHPAD</div>
+      <div class="rm-desc">/launch form, burn helpers, create_auction wired end-to-end.</div>
+      <div class="status s-soon">SOON</div>
+    </div>
+    <div class="rm-item">
+      <div class="rm-step">STEP 06</div>
+      <div class="rm-title">OPEN SOURCE</div>
+      <div class="rm-desc">Public source pushed to suuqLabs/suuq. Read the program, the curve, the bot.</div>
+      <div class="status s-soon">SOON</div>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="foot-col">
+    <span class="foot-logo">SUUQ.FUN</span>
+    <div class="foot-tagline">A pixel-art Dutch auction marketplace on Solana. Walk the stalls, ring the bell, take the first bid.</div>
+  </div>
+  <div class="foot-col">
+    <div class="foot-heading">Navigate</div>
+    <div class="foot-links">
+      <a href="#live">Market</a>
+      <a href="#how">How It Works</a>
+      <a href="#token">Tokenomics</a>
+      <a href="#roadmap">Roadmap</a>
+    </div>
+  </div>
+  <div class="foot-col">
+    <div class="foot-heading">Community</div>
+    <div class="foot-links">
+      <a href="#">Twitter / X</a>
+      <a href="#">Telegram</a>
+      <a href="#">GitHub</a>
+      <a href="#">Bot Feed</a>
+    </div>
+  </div>
+  <div class="foot-col">
+    <div class="foot-heading">$SUUQ</div>
+    <div class="foot-links">
+      <a href="#">Pump.fun</a>
+      <a href="#">DexScreener</a>
+      <a href="#">Stake</a>
+      <a href="#">Docs</a>
+    </div>
+  </div>
+  <div class="foot-bottom">
+    <span class="foot-copy">© 2026 SUUQ LABS · BUILT ON SOLANA</span>
+    <span class="foot-copy">NO PRESALE · NO RESERVE · FIRST BID TAKES</span>
+  </div>
+</footer>
+
+<script>
+// STARS
+const canvas = document.getElementById('stars-canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = canvas.parentElement.clientHeight * 0.55;
+const stars = Array.from({length:80},()=>({
+  x:Math.random()*canvas.width,
+  y:Math.random()*canvas.height,
+  r:Math.random()<0.25?1.5:0.75,
+  a:Math.random(),
+  speed:0.008+Math.random()*0.015
+}));
+function drawStars(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  stars.forEach(s=>{
+    s.a+=s.speed;
+    const alpha = (Math.sin(s.a)+1)/2;
+    ctx.fillStyle=`rgba(200,220,255,${0.3+alpha*0.7})`;
+    ctx.fillRect(s.x,s.y,s.r,s.r);
+  });
+  requestAnimationFrame(drawStars);
+}
+drawStars();
+
+// BUILDINGS
+const bc = document.getElementById('buildings-container');
+const bldConfigs = [
+  {w:55,h:75,wins:[[10,12],[26,12],[10,30]]},
+  {w:80,h:130,wins:[[10,18],[36,18],[10,42],[36,42],[10,66]]},
+  {w:45,h:55,wins:[[8,10]]},
+  {w:100,h:115,wins:[[12,16],[38,16],[64,16],[12,40],[64,40]]},
+  {w:60,h:85,wins:[[10,14],[10,38],[10,62]]},
+  {w:35,h:50,wins:[[6,10],[6,28]]},
+  {w:115,h:145,wins:[[14,20],[42,20],[70,20],[14,46],[70,46],[42,72],[14,98]]},
+  {w:50,h:65,wins:[[8,12],[8,35]]},
+  {w:90,h:110,wins:[[12,18],[40,18],[68,18],[12,44],[40,44]]},
+  {w:70,h:95,wins:[[10,16],[36,16],[10,42],[36,42]]},
+];
+bldConfigs.forEach((b,bi)=>{
+  const div = document.createElement('div');
+  div.className='bld';
+  div.style.cssText=`width:${b.w}px;height:${b.h}px`;
+  b.wins.forEach((w,wi)=>{
+    const wd = document.createElement('div');
+    wd.className='win'+(Math.random()<0.2?' cyan':'')+(Math.random()<0.15?' off':'');
+    wd.style.cssText=`width:8px;height:8px;left:${w[0]}px;top:${w[1]}px;animation-delay:${(bi*0.3+wi*0.7).toFixed(1)}s;animation-duration:${2+Math.random()*3}s`;
+    div.appendChild(wd);
+  });
+  bc.appendChild(div);
+});
+
+// LIVE AUCTION PRICE DECAY
+const stallData = [
+  {price:2.84,floor:0.5,bar:72,pid:'p1',bid:'b1'},
+  {price:1.21,floor:0.2,bar:45,pid:'p2',bid:'b2'},
+  {price:5.50,floor:1.0,bar:88,pid:'p3',bid:'b3'},
+];
+setInterval(()=>{
+  stallData.forEach(s=>{
+    if(s.price>s.floor){
+      s.price=Math.max(s.price-0.008,s.floor);
+      s.bar=Math.max(s.bar-0.15,1);
+    }
+    const pel=document.getElementById(s.pid);
+    const bel=document.getElementById(s.bid);
+    if(pel) pel.textContent=s.price.toFixed(2)+' SOL';
+    if(bel) bel.style.width=s.bar.toFixed(1)+'%';
+  });
+},700);
+
+// COPY CA
+function copyCA(){
+  const ca='GptFocWzjDCk8uvQLceqkBkYeVx9PkmV6TQsoyb4pump';
+  navigator.clipboard.writeText(ca).catch(()=>{});
+  document.querySelectorAll('.copy-btn').forEach(b=>{
+    b.textContent='✓ COPIED';
+    setTimeout(()=>b.textContent='COPY',2000);
+  });
+}
+
+// RESIZE CANVAS
+window.addEventListener('resize',()=>{
+  canvas.width=window.innerWidth;
+});
+</script>
+</body>
+</html>
